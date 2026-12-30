@@ -187,7 +187,7 @@ function prog(vs, fs) {
   const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i), nm = a.name.replace('[0]', ''); u[nm] = gl.getUniformLocation(p, a.name); }
   return { p, u };
 }
-const bindV = () => { const S = 28; [[0, 3, gl.FLOAT, false, 0], [1, 4, gl.BYTE, true, 12], [2, 4, gl.UNSIGNED_BYTE, true, 16], [7, 2, gl.SHORT, true, 20], [8, 2, gl.UNSIGNED_BYTE, false, 24]].forEach(([l, n, t, k, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, t, k, S, o); }); };
+const bindV = () => { const S = 28; [[0, 3, gl.FLOAT, false, 0], [1, 4, gl.BYTE, true, 12], [2, 4, gl.UNSIGNED_BYTE, true, 16], [7, 2, gl.SHORT, true, 20], [8, 4, gl.UNSIGNED_BYTE, true, 24]].forEach(([l, n, t, k, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, t, k, S, o); }); };
 class Mesh { // solid triangles first, then leaf cards
   constructor(mb, { shadow = true } = {}) {
     const V = VS_, A = mb.n / V, B = mb.L ? mb.L.n / V : 0, n = A + B, ab = new ArrayBuffer(n * 28), f = new Float32Array(ab), b = new Int8Array(ab), u = new Uint8Array(ab), h = new Int16Array(ab); let r = 0;
@@ -212,7 +212,7 @@ class Mesh { // solid triangles first, then leaf cards
 }
 const SKYFN = `uniform vec3 uSd,uSc,uZen,uHor;
 vec3 skyc(vec3 d){float h=clamp(d.y,0.,.999);vec3 c=mix(uHor,uZen,1.-pow(1.-h,3.2));float s=clamp(dot(d,uSd),0.0001,1.);return c+uSc*(pow(s,5.)*.07+pow(s,40.)*.16);}`;
-const VS = `layout(location=0) in vec3 aP;layout(location=1) in vec4 aN;layout(location=2) in vec4 aC;layout(location=3) in vec4 m0;layout(location=4) in vec4 m1;layout(location=5) in vec4 m2;layout(location=6) in vec4 aT;layout(location=7) in vec2 aU;layout(location=8) in vec2 aX;
+const VS = `layout(location=0) in vec3 aP;layout(location=1) in vec4 aN;layout(location=2) in vec4 aC;layout(location=3) in vec4 m0;layout(location=4) in vec4 m1;layout(location=5) in vec4 m2;layout(location=6) in vec4 aT;layout(location=7) in vec2 aU;layout(location=8) in vec4 aX;
 uniform mat4 uVP;uniform float uTime;uniform vec3 uCam;`;
 const SWAY = `vec4 p=vec4(aP,1.);if(aT.w<0.){float q=distance(vec3(m0.w,m1.w,m2.w),uCam);p.xyz*=(1.-smoothstep(-aT.w*.72,-aT.w,q))*smoothstep(1.2,2.8,q);}vec3 w=vec3(dot(m0,p),dot(m1,p),dot(m2,p));float sw=max(aN.w,0.);w.xz+=sw*vec2(sin(uTime*1.6+w.x*.35+w.z*.2),cos(uTime*1.3+w.z*.4))*.28;`;
 let P = {}, shTex, shFB, sfT, sfFB, SFM = new Float32Array(16), sfN = 0, dTex, aoA, aoB, msFB, rsFB, sceneTex, bloom = [], quadVAO, hTex;
@@ -277,6 +277,8 @@ function setSky(u) { gl.uniform3fv(u.uSd, ENV.sun); gl.uniform3fv(u.uSc, ENV.sun
 // m.sc: only the first sc instances (the near ones) cast shadows
 function drawInst(layer, shadowOnly, leaf) { for (const m of MESHES) { if (shadowOnly > 1 && !m.tree) continue; const k = leaf ? m.nl : m.n, n = shadowOnly ? m.shadow ? Math.min(m.c[layer], m.sc === undefined || shadowOnly > 1 ? 1e9 : m.sc) : 0 : m.c[layer]; if (n && k) { gl.bindVertexArray(m.iv[layer]); gl.drawArraysInstanced(gl.TRIANGLES, leaf ? m.n : 0, k, n); calls++; } } }
 const drawCh = (k, leaf) => { const m = k.mesh, n = leaf ? m.nl : m.n; if (n) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, leaf ? m.n : 0, n); calls++; } };
+// hand meshes to the graphics card now, behind the loading screen, not at first sight
+function warm(L) { gl.bindFramebuffer(gl.FRAMEBUFFER, shFB); gl.viewport(0, 0, 4, 4); gl.useProgram(P.sh.p); ident(); for (const m of L) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTex ? ldr.f : null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
 const texAt = (u, t, k = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(k, t); };
 const litTex = L => { texAt(0, shTex); texAt(1, sfT); texAt(2, sfTex, gl.TEXTURE_2D_ARRAY); texAt(3, lfTex, gl.TEXTURE_2D_ARRAY); [['uSh', 0], ['uSg', 1], ['uT', 2], ['uL', 3]].forEach(([n, i]) => { if (L.u[n]) gl.uniform1i(L.u[n], i); }); };
 let shHalf = false, shTick = 0, sfN0 = [0, 0, 0, 0];
@@ -299,7 +301,7 @@ function render(chunks, water) {
     for (const [p, l] of [[P.sh, 0], [P.shl, 1]]) { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uVP, false, out); gl.uniform1f(p.u.uTime, ENV.time); if (p.u.uCam) gl.uniform3f(p.u.uCam, CAM.x, CAM.y, CAM.z); if (l) { texAt(3, lfTex, gl.TEXTURE_2D_ARRAY); gl.uniform1i(p.u.uL, 3); } for (const k of L) drawCh(k, l); drawInst(0, far ? 2 : 1, l); } gl.disable(gl.POLYGON_OFFSET_FILL); };
   if (!SMV || shTick++ % (LITE ? 4 : shHalf ? 3 : 2) === 0) smapTo(50, SHN, shFB, 26, SMV = SMV || new Float32Array(16), 0);
   // the wide map waits for a frame that skips the near one
-  const sk = ENV.sun[0] + ENV.sun[1]; if (!sfN || (!shHalf && shTick % 2 === 0 && (hyp(CAM.x - sfN0[0], CAM.z - sfN0[1]) > 26 || Math.abs(sk - sfN0[2]) > .012))) { sfN = 1; sfN0 = [CAM.x, CAM.z, sk]; smapTo(190, SFN, sfFB, 0, SFM, 1); }
+  if (!sfN || (!shHalf && shTick % 2 === 0 && (hyp(CAM.x - sfN0[0], CAM.z - sfN0[1]) > 26 || Math.abs(ENV.sun[0] - sfN0[2]) + Math.abs(ENV.sun[1] - sfN0[3]) > .03))) { sfN = 1; sfN0 = [CAM.x, CAM.z, ENV.sun[0], ENV.sun[1]]; smapTo(190, SFN, sfFB, 0, SFM, 1); }
   // main
   gl.bindFramebuffer(gl.FRAMEBUFFER, msFB); gl.viewport(0, 0, GW, GH); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
   const lp = new Float32Array(NL * 4).fill(1), lc = new Float32Array(NL * 3); ENV.lights.slice(0, NL).forEach((q, i) => { lp.set([q[0], q[1], q[2], q[3]], i * 4); lc.set([q[4], q[5], q[6]], i * 3); });
@@ -526,7 +528,7 @@ function makeSurf() {
   D.forEach((fn, i) => { x.setTransform(Q, 0, 0, Q, 0, 0); x.clearRect(0, 0, 1, 1); fn(); const d = x.getImageData(0, 0, Q, Q), p = d.data; for (let j = 0; j < p.length; j += 4) if (p[j + 3] < 8) p[j] = p[j + 1] = p[j + 2] = 165; gl.texSubImage3D(A, 0, 0, 0, i, Q, Q, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); }); par(gl.CLAMP_TO_EDGE);
 }
 // the light: sun with soft shadows, sky from above, glossy reflections by surface, leaves that let light through
-const LITV = `out vec3 vW,vN,vO,vU;out vec4 vC,vT;flat out float vM;flat out vec3 R0,R1,R2;void main(){SWAY;vW=w;vec3 c0=vec3(m0.x,m1.x,m2.x),c1=vec3(m0.y,m1.y,m2.y),c2=vec3(m0.z,m1.z,m2.z),s=vec3(length(c0),length(c1),length(c2));R0=m0.xyz/s;R1=m1.xyz/s;R2=m2.xyz/s;vec3 n=aN.xyz/s;vN=vec3(dot(R0,n),dot(R1,n),dot(R2,n));vO=aP*s;vU=vec3(aU*32.,aX.y/255.);vM=aX.x;vC=aC;vT=aT;gl_Position=uVP*vec4(w,1.);}`;
+const LITV = `out vec3 vW,vN,vO,vU;out vec4 vC,vT;flat out float vM;flat out vec3 R0,R1,R2;void main(){SWAY;vW=w;vec3 c0=vec3(m0.x,m1.x,m2.x),c1=vec3(m0.y,m1.y,m2.y),c2=vec3(m0.z,m1.z,m2.z),s=vec3(length(c0),length(c1),length(c2));R0=m0.xyz/s;R1=m1.xyz/s;R2=m2.xyz/s;vec3 n=aN.xyz/s;vN=vec3(dot(R0,n),dot(R1,n),dot(R2,n));vO=aP*s;vU=vec3(aU*32.,aX.y);vM=floor(aX.x*255.+.5);vC=aC;vT=aT;gl_Position=uVP*vec4(w,1.);}`;
 const LITF = (sky, leaf) => sky + `in vec3 vW,vN,vO,vU;in vec4 vC,vT;flat in float vM;flat in vec3 R0,R1,R2;out vec4 o;
 uniform vec3 uCam,uAu,uAd,uFd;uniform vec4 uLp[${NLP}];uniform vec3 uLc[${NLP}];uniform mat4 uSM,uSF;uniform sampler2DShadow uSh,uSg;uniform float uFog,uFl,uVM,uIn;uniform vec2 uMist;uniform lowp sampler2DArray uT,uL;
 float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -557,7 +559,7 @@ ${leaf ? '' : 'vec3 R=reflect(-V,N);float fr=pow(1.-nv,5.);vec3 env=mix(uAd*.6,m
 vec3 c=alb*(1.-met*.75)*L+S;c+=vC.rgb*vC.rgb*vC.a*vT.rgb*3.2;c+=vT.rgb*max(vT.a,0.);float k=1.-min(1.,vC.a+max(vT.a,0.));
 if(uVM<.5){float f=1.-exp(-pow(D*uFog,1.5));float mi=(1.-exp(-D*uMist.x))*clamp(exp(-(vW.y-1.)*uMist.y),0.,1.);f=clamp(max(f,mi*.75),0.,1.);vec3 d=-V;d.y=max(d.y,0.)*.4;c=mix(c,skyc(normalize(d)),f);k*=1.-f;}else k=uVM>1.5?1.:0.;
 o=vec4(c,${leaf ? 'uVM>1.5?1.:a' : 'k'});}`;
-const SHV = `out vec3 v;void main(){SWAY;v=vec3(aU*32.,aX.x);gl_Position=uVP*vec4(w,1.);}`, SHF = `in vec3 v;uniform lowp sampler2DArray uL;void main(){if(texture(uL,vec3(v.xy,v.z-32.)).a<.42)discard;}`;
+const SHV = `out vec3 v;void main(){SWAY;v=vec3(aU*32.,floor(aX.x*255.+.5));gl_Position=uVP*vec4(w,1.);}`, SHF = `in vec3 v;uniform lowp sampler2DArray uL;void main(){if(texture(uL,vec3(v.xy,v.z-32.)).a<.42)discard;}`;
 // darkening in corners and where things meet the ground, from the depth picture
 const AOF = `in vec2 v;out vec4 o;uniform highp sampler2D t;uniform vec2 uK;uniform float uAs;float Z(vec2 u){float d=textureLod(t,u,0.).r;return .15*1300./(1300.-d*1299.85);}vec3 P(vec2 u){float l=Z(u);return vec3((u*2.-1.)*uK*l,-l);}
 void main(){vec3 p=P(v);float l=-p.z;if(l>110.){o=vec4(1.);return;}vec2 e=1./vec2(textureSize(t,0));vec3 a=P(v+vec2(e.x,0.))-p,b=p-P(v-vec2(e.x,0.)),c=P(v+vec2(0.,e.y))-p,d=p-P(v-vec2(0.,e.y));vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
@@ -1170,6 +1172,7 @@ async function buildWorld(seed, progress) {
   await tick(.88, 'Lighting the lamps');
   for (let i = 0; i < mbs.length; i++) { const v = mbs[i].f; if (!mbs[i].n) continue; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let k = 0, e = mbs[i].n; k < e; k += VS_) { x0 = Math.min(x0, v[k]); x1 = Math.max(x1, v[k]); y0 = Math.min(y0, v[k + 1]); y1 = Math.max(y1, v[k + 1]); z0 = Math.min(z0, v[k + 2]); z1 = Math.max(z1, v[k + 2]); } w.chunks.push({ mesh: mbs[i].build(), x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, r: hyp(x1 - x0, y1 - y0, z1 - z0) / 2 }); mbs[i] = null; if (i % 40 === 0) await tick(.88 + .1 * i / mbs.length, 'Lighting the lamps'); }
   for (const q of w.inner) { w.chunks.push({ mesh: q.mb.build(), x: q.x, y: q.y, z: q.z, r: q.r, near: q.r + 34 }); q.mb = null; }
+  for (let i = 0; i < w.chunks.length; i += 20) { warm(w.chunks.slice(i, i + 20).map(c => c.mesh)); await tick(.98 + .02 * i / w.chunks.length, 'Lighting the lamps'); }
   w.pathD = pathD; return w;
 }
 function addProp(w, t, x, y, z, ry, s) { const d = PROPS[t], p = { i: w.props.length, t, x, y, z, ry, s, hp: d.hp, dead: 0, sh: 0 }; if (d.r) p.col = addCol(x - d.r * s, y - 1, z - d.r * s, x + d.r * s, y + d.h * s, z + d.r * s, p); w.props.push(p); }
