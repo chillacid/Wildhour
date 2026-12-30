@@ -204,7 +204,7 @@ class Mesh { // solid triangles first, then leaf cards
   }
   // layer 0 world, 1 first-person model, 2 additive glow
   draw(m, r = 1, g = 1, b = 1, e = 0, layer = 0) {
-    if (this.lo && !layer && (m[12] - CAM.x) ** 2 + (m[14] - CAM.z) ** 2 > (this.ld || 700)) return this.lo.draw(m, r, g, b, e, 0); this.inst(); let q = this.q[layer]; const i = this.c[layer]++ * 16;
+    if (this.lo && !layer && (m[12] - CAM.x) ** 2 + (m[14] - CAM.z) ** 2 > (this.ld || 260)) return this.lo.draw(m, r, g, b, e, 0); this.inst(); let q = this.q[layer]; const i = this.c[layer]++ * 16;
     if (!q || i + 16 > q.length) { const n = new Float32Array(q ? q.length * 2 : 128); if (q) n.set(q); q = this.q[layer] = n; }
     q[i] = m[0]; q[i + 1] = m[4]; q[i + 2] = m[8]; q[i + 3] = m[12]; q[i + 4] = m[1]; q[i + 5] = m[5]; q[i + 6] = m[9]; q[i + 7] = m[13]; q[i + 8] = m[2]; q[i + 9] = m[6]; q[i + 10] = m[10]; q[i + 11] = m[14];
     q[i + 12] = r; q[i + 13] = g; q[i + 14] = b; q[i + 15] = e;
@@ -2257,7 +2257,7 @@ function drawWorld(T, dt) {
   for (const l of W.lamps) { const d = hyp(l[0] - CAM.x, l[2] - CAM.z); if (d < 55) L.push([l[0], l[1], l[2], 11, 1.7, 1.1, .55]); }
   drawVehicles(T); drawVendors(T); drawDoors(dt); if (W.beacon) M.beam.draw(mT(W.beacon[0], W.beacon[1], W.beacon[2], Math.PI / 2 - .04, T * .6, 0, .5, 90, .5), 1, .85, .5, .12 + ENV.star * .5, 2);
   if (W.mill) for (let i = 0; i < 4; i++) M.sail.draw(mT(W.mill[0], W.mill[1], W.mill[2], 0, 0, T * .5 + i * 1.571));
-  for (const m of SIM.mons.values()) { if (hyp(m.x - CAM.x, m.z - CAM.z) > 230) continue; const y = m.y; m.y = (m.ry === undefined ? y : m.ry) + (m.alt || 0); drawMon(m, T); m.y = y; }
+  for (const m of SIM.mons.values()) { const far = hyp(m.x - CAM.x, m.z - CAM.z); if (far > 230 || (far > 20 && !inFr(FR, m.x, m.y + 1, m.z, MON[m.kind] && MON[m.kind].hp > 900 ? 16 : 4))) continue; const y = m.y; m.y = (m.ry === undefined ? y : m.ry) + (m.alt || 0); drawMon(m, T); m.y = y; }
   if (G.playing) for (const r of NET.rem.values()) { if (!r.w) continue; if (r.vh && VEH[r.vh.id] && VT[VEH[r.vh.id].t].seats[r.vh.s]) { const v = VEH[r.vh.id], q = seatPos(v, r.vh.s); if (r.stas) bubble(r, T); drawPlayerModel({ ...r, x: q[0], y: q[1] - .5, z: q[2], yaw: r.vh.s ? r.yaw : v.yaw, pitch: r.vh.s ? r.pitch : 0, cr: 1, spd: 0, w: r.vh.s ? r.w : '' }, T); } else { drawPlayerModel(r, T); if (r.stas) bubble(r, T); } if (r.fl && ENV.star > .2) L.push([r.x - Math.sin(r.yaw) * 3, r.y + 1.4, r.z - Math.cos(r.yaw) * 3, 10, 1.4, 1.3, 1]); }
   if (PL.veh && PL.veh.s === 0 && !PL.fp) { const v = PL.veh.v, q = seatPos(v, 0); drawPlayerModel({ x: q[0], y: q[1] - .5, z: q[2], yaw: v.yaw, pitch: 0, cr: 1, spd: 0, ph: 0, w: '', c: SAVE.col, co: SAVE.cos }, T); }
   for (const d of DR.values()) { if (hyp(d.x - CAM.x, d.z - CAM.z) > 90) continue; if (d.items) { M.sack.draw(mT(d.x, d.y, d.z, 0, 1, 0, 1.2)); M.beam.draw(mT(d.x, d.y, d.z, 0, 0, 0, .05, 7, .05), 1, .35, .2, .5, 2); continue; } const ty = IT[d.it.k].ty, sm = ty === 'mat' || ty === 'ammo' || ty === 'food', c = hexL(RAR[d.it.r].c, 1.5); drawItem(d.it, mT(d.x, d.y + .32 + Math.sin(T * 2 + d.x) * .05, d.z, 0, T * 1.2, 0, ty === 'gun' ? 1.1 : sm ? .7 : .9)); if (!sm || d.it.r) { const q = d.it.r > 2 ? 1 : .5; M.beam.draw(mT(d.x, d.y, d.z, 0, 0, 0, .03 + d.it.r * .012, 1 + d.it.r * 1.1, .03 + d.it.r * .012), c[0], c[1], c[2], q, 2); M.disc.draw(mT(d.x, d.y + .03, d.z, 0, 0, 0, .4), c[0], c[1], c[2], .25, 2); if (d.it.r > 2) L.push([d.x, d.y + .6, d.z, 5, c[0] * .35, c[1] * .35, c[2] * .35]); } }
